@@ -234,6 +234,65 @@ bool TestCache(string model){
 }
 
 //.............................................................................
+///
+/// CPT requires P(nubar_a -> nubar_b; V) = P(nu_b -> nu_a; -V) in constant
+/// density for any mixing matrix, unitary or not. Use complex alpha
+/// parameters, in vacuum and in matter. The sign of both potentials is
+/// flipped for neutrinos with Z/A = -1/2 and a factor -1/3 on the neutron
+/// one: rho*Z/A = 2 -> -2 and rho*(1 - Z/A)/2 = 1 -> 3 * (-1/3).
+///
+bool TestCPTNUNM(){
+
+  double prec = 1e-12;
+
+  OscProb::PMNS_NUNM* nunm = GetNUNM(true);
+  nunm->SetAlpha(1,0, 0.02,  0.4);
+  nunm->SetAlpha(2,0, 0.04, -2.0);
+  nunm->SetAlpha(1,1, -0.02, 0);
+  nunm->SetAlpha(2,1, 0.05,  1.2);
+  nunm->SetAlpha(2,2, -0.03, 0);
+
+  OscProb::PMNS_Base* p = nunm;
+
+  double max_diff = 0;
+  int nbins = 100;
+  vector<double> xbins = GetLogAxis(nbins, 0.1, 100);
+  for(double rho : {0., 4.}){
+  for(int i=0; i<=nbins; i++){
+
+    p->SetIsNuBar(false);
+    p->SetPath(3000, rho, -0.5);
+    nunm->SetFracVnc(-1./3);
+    OscProb::matrixD nu = p->ProbMatrix(3,3, xbins[i]);
+    p->SetIsNuBar(true);
+    p->SetPath(3000, rho, 0.5);
+    nunm->SetFracVnc(1);
+    OscProb::matrixD nb = p->ProbMatrix(3,3, xbins[i]);
+
+    for(int flvi=0; flvi<3; flvi++){
+    for(int flvf=0; flvf<3; flvf++){
+      max_diff = max(max_diff, abs(nb[flvi][flvf] - nu[flvf][flvi]));
+      max_diff = max(max_diff, abs(nb[flvi][flvf] - p->Prob(flvi, flvf, xbins[i])));
+    }}
+
+  }}
+
+  delete p;
+
+  if(max_diff > prec){
+    cerr << Color::FAILED << " Model PMNS_NUNM CPT, max difference "
+         << max_diff << " > " << prec << endl;
+    return false;
+  }
+
+  cout << Color::PASSED << " PMNS_NUNM CPT with max error: "
+       << max_diff << endl;
+
+  return true;
+
+}
+
+//.............................................................................
 bool TestMethodsModel(OscProb::PMNS_Base* p, string model){
 
   double nom_max_diff;
@@ -292,6 +351,7 @@ int TestMethods(vector<string> models = {}){
 
     OscProb::PMNS_Base* p = GetModel(models[i]);
     pass_all *= TestMethodsModel(p, models[i]);
+    if(models[i] == "NUNM") pass_all *= TestCPTNUNM();
 
     delete p;
 
