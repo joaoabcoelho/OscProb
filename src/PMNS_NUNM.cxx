@@ -306,13 +306,17 @@ matrixD PMNS_NUNM::ProbMatrix(int nflvi, int nflvf)
 /// Apply Alpha dagger for calculation of probability before propagation
 /// P = | A * exp(-iHL) * A+ |^2
 ///
+/// For antineutrinos N = A * U goes to its complex conjugate, so A -> A*
+///
 vectorC PMNS_NUNM::ApplyAlphaDagger(vectorC fState)
 {
   fNuStateBuffer = fState;
   for (int i = 0; i < fNumNus; ++i) {
-    fState[i] = conj(Alpha(0, i)) * fNuStateBuffer[0] +
-                conj(Alpha(1, i)) * fNuStateBuffer[1] +
-                conj(Alpha(2, i)) * fNuStateBuffer[2];
+    fState[i] = zero;
+    for (int j = 0; j < fNumNus; ++j) {
+      fState[i] += (fIsNuBar ? Alpha(j, i) : conj(Alpha(j, i))) *
+                   fNuStateBuffer[j];
+    }
   }
   return fState;
 }
@@ -322,13 +326,17 @@ vectorC PMNS_NUNM::ApplyAlphaDagger(vectorC fState)
 /// Apply Alpha for calculation of probability after propagation
 /// P = | A * exp(-iHL) * A+ |^2
 ///
+/// For antineutrinos N = A * U goes to its complex conjugate, so A -> A*
+///
 vectorC PMNS_NUNM::ApplyAlpha(vectorC fState)
 {
   fNuStateBuffer = fState;
-  for (int i = 0; i < 3; ++i) {
-    fState[i] = Alpha(i, 0) * fNuStateBuffer[0] +
-                Alpha(i, 1) * fNuStateBuffer[1] +
-                Alpha(i, 2) * fNuStateBuffer[2];
+  for (int i = 0; i < fNumNus; ++i) {
+    fState[i] = zero;
+    for (int j = 0; j < fNumNus; ++j) {
+      fState[i] += (fIsNuBar ? conj(Alpha(i, j)) : Alpha(i, j)) *
+                   fNuStateBuffer[j];
+    }
   }
   return fState;
 }
@@ -419,11 +427,15 @@ void PMNS_NUNM::UpdateHam()
     V(0, 0) -= kr2GNe;
   }
 
+  // For antineutrinos the mixing matrix is conjugated, including Alpha
+  Eigen::Matrix<std::complex<double>, 3, 3> A = Alpha;
+  if (fIsNuBar) A = Alpha.conjugate();
+
   if (fscale == 0) {
-    Ham += Alpha.adjoint() * V * Alpha;
+    Ham += A.adjoint() * V * A;
   } // low scale scenario with mixing matrix part of larger unitary matrix
   else if (fscale == 1) {
-    Ham += Alpha.inverse() * V * (Alpha.adjoint()).inverse();
+    Ham += A.inverse() * V * (A.adjoint()).inverse();
   } // high scale scenario with non unitary mixing matrix
 
   for (int i = 0; i < fNumNus; i++) {
